@@ -73,6 +73,19 @@ struct IndexRef {
     slice_range: std::ops::Range<usize>,
 }
 
+impl IndexRef {
+    fn new(data: String) -> Self {
+        Self {
+            data,
+            slice_range: (0..1),
+        }
+    }
+
+    fn substring(&self, range: Range<usize>) -> Option<&str> {
+        self.data.get(range)
+    }
+}
+
 #[self_referencing]
 struct MacroRef<'a> {
     data: String,
@@ -89,6 +102,9 @@ fn main() {
     let pinned = SelfRefPinned::new(String::from("new data test"));
     println!("pinned: {}", pinned.as_ref().slice());
     println!("pinned substring: {:?}", pinned.as_ref().substring(4..8));
+
+    let index_ref = IndexRef::new(String::from("new data test"));
+    println!("index_ref substring: {:?}", index_ref.substring(0..4));
 }
 
 #[cfg(test)]
