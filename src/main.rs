@@ -87,11 +87,11 @@ impl IndexRef {
 }
 
 #[self_referencing]
-struct MacroRef<'a> {
+struct MacroRef {
     data: String,
 
     #[borrows(data)]
-    slice: &'a str,
+    slice: &'this str,
 }
 
 fn main() {
@@ -105,11 +105,22 @@ fn main() {
 
     let index_ref = IndexRef::new(String::from("new data test"));
     println!("index_ref substring: {:?}", index_ref.substring(0..4));
+
+    let macro_ref = MacroRefBuilder {
+        data: String::from("new data test"),
+        slice_builder: |data| data,
+    }
+    .build();
+    println!("macro_ref: {}", macro_ref.borrow_slice());
+    println!(
+        "macro_ref substring: {:?}",
+        macro_ref.borrow_slice().get(4..8)
+    );
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{SelfRefNoPin, SelfRefPinned};
+    use super::{MacroRefBuilder, SelfRefNoPin, SelfRefPinned};
 
     #[test]
     fn no_pin_raw_slice_points_at_owned_data() {
@@ -151,5 +162,17 @@ mod tests {
         let self_ref = SelfRefPinned::new(String::from("éclair"));
 
         assert_eq!(self_ref.as_ref().substring(0..1), None);
+    }
+
+    #[test]
+    fn macro_ref_slice_borrows_owned_data() {
+        let self_ref = MacroRefBuilder {
+            data: String::from("new data test"),
+            slice_builder: |data| data,
+        }
+        .build();
+
+        assert_eq!(*self_ref.borrow_slice(), "new data test");
+        assert_eq!(self_ref.borrow_slice().get(4..8), Some("data"));
     }
 }
