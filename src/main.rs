@@ -2,6 +2,7 @@ use ouroboros::self_referencing;
 use std::marker::PhantomPinned;
 use std::ops::Range;
 use std::pin::Pin;
+use yoke::Yoke;
 
 struct SelfRefNoPin {
     data: String,
@@ -94,6 +95,38 @@ struct MacroRef {
     slice: &'this str,
 }
 
+#[derive(yoke::Yokeable)]
+struct YokedSlices<'a> {
+    data: &'a str,
+    slice: &'a str,
+}
+
+struct YokeRef {
+    // `YokedSlices<'static>` uses `'static` as an erased lifetime. `get()`
+    // restores the lifetime tied to the current borrow of this `Yoke`.
+    inner: Yoke<YokedSlices<'static>, String>,
+}
+
+impl YokeRef {
+    fn new(data: String, range: Range<usize>) -> Option<Self> {
+        let inner = Yoke::try_attach_to_cart(data, move |data| {
+            let slice = data.get(range).ok_or(())?;
+            Ok::<_, ()>(YokedSlices { data, slice })
+        })
+        .ok()?;
+
+        Some(Self { inner })
+    }
+
+    fn data(&self) -> &str {
+        self.inner.get().data
+    }
+
+    fn slice(&self) -> &str {
+        self.inner.get().slice
+    }
+}
+
 fn main() {
     let no_pin = SelfRefNoPin::new(String::from("new data test"));
     println!("no pin: {}", no_pin.slice());
@@ -116,11 +149,36 @@ fn main() {
         "macro_ref substring: {:?}",
         macro_ref.borrow_slice().get(4..8)
     );
+
+    let yoke_ref = YokeRef::new(String::from("new data test"), 4..8).unwrap();
+    println!("yoke_ref data: {}", yoke_ref.data());
+    println!("yoke_ref slice: {}", yoke_ref.slice());
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{MacroRefBuilder, SelfRefNoPin, SelfRefPinned};
+    use super::{MacroRefBuilder, SelfRefNoPin, SelfRefPinned, YokeRef};
+
+    #[test]
+    fn yoke_ref_borrows_a_slice_from_its_cart() {
+        let self_ref = YokeRef::new(String::from("new data test"), 4..8).unwrap();
+
+        assert_eq!(self_ref.data(), "new data test");
+        assert_eq!(self_ref.slice(), "data");
+    }
+
+    #[test]
+    fn yoke_ref_remains_valid_after_move() {
+        let self_ref = YokeRef::new(String::from("new data test"), 4..8).unwrap();
+        let moved = self_ref;
+
+        assert_eq!(moved.slice(), "data");
+    }
+
+    #[test]
+    fn yoke_ref_rejects_an_invalid_utf8_boundary() {
+        assert!(YokeRef::new(String::from("éclair"), 0..1).is_none());
+    }
 
     #[test]
     fn no_pin_raw_slice_points_at_owned_data() {
