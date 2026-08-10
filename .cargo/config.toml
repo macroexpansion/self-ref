@@ -1,0 +1,4 @@
+[target.x86_64-unknown-linux-gnu]
+# Select the Wild executable directly, regardless of other `-fuse-ld` flags.
+linker = "clang"
+rustflags = ["-Clink-arg=--ld-path=wild"]
